@@ -1,14 +1,12 @@
-import 'dart:convert';
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:uuid/uuid.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:dormlink/models/user_model.dart';
 
 class UserService extends ChangeNotifier {
-  static const String _usersKey = 'users';
-  static const String _currentUserKey = 'currentUser';
-  final Uuid _uuid = const Uuid();
-  
+  final FirebaseFirestore _db = FirebaseFirestore.instance;
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+
   List<AppUser> _users = [];
   AppUser? _currentUser;
   bool _isLoading = false;
@@ -17,141 +15,71 @@ class UserService extends ChangeNotifier {
   AppUser? get currentUser => _currentUser;
   bool get isLoading => _isLoading;
 
+  // Initialize: Listen to Auth State and Fetch Users
   Future<void> init() async {
     _isLoading = true;
     notifyListeners();
-    
-    final prefs = await SharedPreferences.getInstance();
-    final usersJson = prefs.getString(_usersKey);
-    final currentUserId = prefs.getString(_currentUserKey);
-    
-    if (usersJson == null) {
-      await _initSampleData(prefs);
-    } else {
-      try {
-        final List<dynamic> decoded = jsonDecode(usersJson);
-        _users = decoded.map((e) => AppUser.fromJson(e)).toList();
-      } catch (e) {
-        debugPrint('Error loading users: $e');
-        await _initSampleData(prefs);
+
+    // 1. Listen for auth changes (Login/Logout)
+    _auth.authStateChanges().listen((User? user) {
+      if (user != null) {
+        _fetchCurrentUser(user.uid);
+      } else {
+        _currentUser = null;
+        notifyListeners();
       }
+    });
+
+    // 2. Fetch all users (For directory/search features)
+    // Note: In a huge app, you wouldn't fetch *all* users at once.
+    try {
+      final snapshot = await _db.collection('users').get();
+      _users = snapshot.docs.map((doc) => AppUser.fromJson(doc.data())).toList();
+    } catch (e) {
+      debugPrint("Error fetching users: $e");
     }
-    
-    if (currentUserId != null) {
-      _currentUser = _users.firstWhere(
-        (u) => u.id == currentUserId,
-        orElse: () => _users.first,
-      );
-    } else if (_users.isNotEmpty) {
-      _currentUser = _users.first;
-      await prefs.setString(_currentUserKey, _currentUser!.id);
-    }
-    
+
     _isLoading = false;
     notifyListeners();
   }
 
-  Future<void> _initSampleData(SharedPreferences prefs) async {
-    final now = DateTime.now();
-    _users = [
-      AppUser(
-        id: _uuid.v4(),
-        name: 'Ahmed Al-Rashid',
-        email: 'ahmed.rashid@kfupm.edu.sa',
-        major: 'Computer Science',
-        city: 'Riyadh',
-        year: 3,
-        bio: 'CS student passionate about AI and machine learning. Looking for a quiet and studious roommate.',
-        smokingPreference: 'Non-Smoker',
-        sleepSchedule: 'Early Bird',
-        studyHabits: 'Heavy Studier',
-        createdAt: now.subtract(const Duration(days: 30)),
-        updatedAt: now,
-      ),
-      AppUser(
-        id: _uuid.v4(),
-        name: 'Mohammed Al-Fahad',
-        email: 'mohammed.fahad@kfupm.edu.sa',
-        major: 'Mechanical Engineering',
-        city: 'Dammam',
-        year: 2,
-        bio: 'Engineering enthusiast who loves sports. Looking for an active roommate.',
-        smokingPreference: 'Non-Smoker',
-        sleepSchedule: 'Night Owl',
-        studyHabits: 'Moderate',
-        createdAt: now.subtract(const Duration(days: 25)),
-        updatedAt: now,
-      ),
-      AppUser(
-        id: _uuid.v4(),
-        name: 'Khalid Al-Otaibi',
-        email: 'khalid.otaibi@kfupm.edu.sa',
-        major: 'Electrical Engineering',
-        city: 'Jeddah',
-        year: 4,
-        bio: 'Senior EE student. Prefer a calm and organized living space.',
-        smokingPreference: 'Non-Smoker',
-        sleepSchedule: 'Flexible',
-        studyHabits: 'Heavy Studier',
-        createdAt: now.subtract(const Duration(days: 20)),
-        updatedAt: now,
-      ),
-      AppUser(
-        id: _uuid.v4(),
-        name: 'Omar Al-Saud',
-        email: 'omar.saud@kfupm.edu.sa',
-        major: 'Information Systems',
-        city: 'Khobar',
-        year: 1,
-        bio: 'First-year student eager to make new friends and explore campus life.',
-        smokingPreference: 'No Preference',
-        sleepSchedule: 'Flexible',
-        studyHabits: 'Light Studier',
-        createdAt: now.subtract(const Duration(days: 15)),
-        updatedAt: now,
-      ),
-      AppUser(
-        id: _uuid.v4(),
-        name: 'Faisal Al-Zahrani',
-        email: 'faisal.zahrani@kfupm.edu.sa',
-        major: 'Chemical Engineering',
-        city: 'Makkah',
-        year: 3,
-        bio: 'ChemE student interested in research. Clean and organized.',
-        smokingPreference: 'Non-Smoker',
-        sleepSchedule: 'Early Bird',
-        studyHabits: 'Moderate',
-        createdAt: now.subtract(const Duration(days: 10)),
-        updatedAt: now,
-      ),
-    ];
-    await _saveUsers(prefs);
-  }
-
-  Future<void> _saveUsers(SharedPreferences prefs) async {
-    final encoded = jsonEncode(_users.map((e) => e.toJson()).toList());
-    await prefs.setString(_usersKey, encoded);
-  }
-
-  Future<void> setCurrentUser(String userId) async {
-    final prefs = await SharedPreferences.getInstance();
-    _currentUser = _users.firstWhere((u) => u.id == userId);
-    await prefs.setString(_currentUserKey, userId);
-    notifyListeners();
-  }
-
-  Future<void> updateUser(AppUser user) async {
-    final prefs = await SharedPreferences.getInstance();
-    final index = _users.indexWhere((u) => u.id == user.id);
-    if (index != -1) {
-      _users[index] = user.copyWith(updatedAt: DateTime.now());
-      if (_currentUser?.id == user.id) {
-        _currentUser = _users[index];
+  Future<void> _fetchCurrentUser(String uid) async {
+    try {
+      final doc = await _db.collection('users').doc(uid).get();
+      if (doc.exists) {
+        _currentUser = AppUser.fromJson(doc.data()!);
+        notifyListeners();
       }
-      await _saveUsers(prefs);
-      notifyListeners();
+    } catch (e) {
+      debugPrint("Error fetching current user: $e");
     }
   }
 
-  AppUser? getUserById(String id) => _users.firstWhere((u) => u.id == id, orElse: () => _users.first);
+  // Save/Update User Profile
+  Future<void> updateUser(AppUser user) async {
+    try {
+      await _db.collection('users').doc(user.id).set(user.toJson(), SetOptions(merge: true));
+      
+      // Update local state
+      final index = _users.indexWhere((u) => u.id == user.id);
+      if (index != -1) {
+        _users[index] = user;
+      }
+      if (_currentUser?.id == user.id) {
+        _currentUser = user;
+      }
+      notifyListeners();
+    } catch (e) {
+      debugPrint("Error updating user: $e");
+      rethrow;
+    }
+  }
+
+  AppUser? getUserById(String id) {
+    try {
+      return _users.firstWhere((u) => u.id == id);
+    } catch (e) {
+      return null;
+    }
+  }
 }

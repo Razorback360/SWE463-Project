@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart'; 
 import 'package:provider/provider.dart';
 import 'package:dormlink/theme.dart';
 import 'package:dormlink/services/user_service.dart';
@@ -6,22 +7,34 @@ import 'package:dormlink/services/roommate_request_service.dart';
 import 'package:dormlink/services/chat_service.dart';
 import 'package:dormlink/screens/main_screen.dart';
 import 'package:dormlink/screens/login_screen.dart';
+import 'firebase_options.dart';
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
   runApp(const MyApp());
 }
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
-  @override
-  Widget build(BuildContext context) {
-    return MultiProvider(
-      providers: [
-        ChangeNotifierProvider(create: (_) => UserService()..init()),
-        ChangeNotifierProvider(create: (_) => RoommateRequestService()..init()),
-        ChangeNotifierProvider(create: (_) => ChatService()..init()),
-      ],
+ @override
+Widget build(BuildContext context) {
+  return MultiProvider(
+    providers: [
+      // 1. Initialize UserService (It handles its own auth listening)
+      ChangeNotifierProvider(create: (_) => UserService()..init()),
+      
+      // 2. Initialize RequestService (It fetches public data, so init() is safe)
+      ChangeNotifierProvider(create: (_) => RoommateRequestService()..init()),
+      
+      // 3. Just create ChatService. DO NOT call init() yet.
+      // We will initialize this inside the LoginScreen or MainScreen later.
+      ChangeNotifierProvider(create: (_) => ChatService()), 
+    ],
       child: MaterialApp(
         title: 'DormLink',
         debugShowCheckedModeBanner: false,

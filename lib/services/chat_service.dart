@@ -1,153 +1,56 @@
-import 'dart:convert';
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:uuid/uuid.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:dormlink/models/chat_message_model.dart';
+import 'package:uuid/uuid.dart';
 
 class ChatService extends ChangeNotifier {
-  static const String _conversationsKey = 'chat_conversations';
-  static const String _messagesKey = 'chat_messages';
-  final Uuid _uuid = const Uuid();
+  final FirebaseFirestore _db = FirebaseFirestore.instance;
   
   List<ChatConversation> _conversations = [];
-  Map<String, List<ChatMessage>> _messagesByConversation = {};
   bool _isLoading = false;
 
   List<ChatConversation> get conversations => _conversations;
   bool get isLoading => _isLoading;
 
-  Future<void> init() async {
+  // Initialize: Listen to conversations where I am a participant
+  Future<void> init(String currentUserId) async {
     _isLoading = true;
     notifyListeners();
-    
-    final prefs = await SharedPreferences.getInstance();
-    final conversationsJson = prefs.getString(_conversationsKey);
-    final messagesJson = prefs.getString(_messagesKey);
-    
-    if (conversationsJson == null) {
-      await _initSampleData(prefs);
-    } else {
-      try {
-        final List<dynamic> decodedConvs = jsonDecode(conversationsJson);
-        _conversations = decodedConvs.map((e) => ChatConversation.fromJson(e)).toList();
-        
-        if (messagesJson != null) {
-          final Map<String, dynamic> decodedMsgs = jsonDecode(messagesJson);
-          _messagesByConversation = decodedMsgs.map((key, value) => 
-            MapEntry(key, (value as List).map((e) => ChatMessage.fromJson(e)).toList())
-          );
-        }
-      } catch (e) {
-        debugPrint('Error loading chat data: $e');
-        await _initSampleData(prefs);
-      }
-    }
-    
-    _isLoading = false;
-    notifyListeners();
+
+    // Real-time listener for conversations list
+    _db.collection('conversations')
+       .where('participantIds', arrayContains: currentUserId)
+       .orderBy('lastMessageAt', descending: true)
+       .snapshots()
+       .listen((snapshot) {
+         
+      _conversations = snapshot.docs.map((doc) {
+        final data = doc.data();
+        data['id'] = doc.id; // Ensure ID is captured
+        return ChatConversation.fromJson(data);
+      }).toList();
+      
+      _isLoading = false;
+      notifyListeners();
+    });
   }
 
-  Future<void> _initSampleData(SharedPreferences prefs) async {
-    final now = DateTime.now();
-    final conv1Id = _uuid.v4();
-    final conv2Id = _uuid.v4();
-    
-    _conversations = [
-      ChatConversation(
-        id: conv1Id,
-        participantIds: ['user1', 'user2'],
-        participantNames: ['Ahmed Al-Rashid', 'Mohammed Al-Fahad'],
-        lastMessage: 'Sounds good! When can we meet to discuss?',
-        lastMessageAt: now.subtract(const Duration(hours: 2)),
-        createdAt: now.subtract(const Duration(days: 3)),
-      ),
-      ChatConversation(
-        id: conv2Id,
-        participantIds: ['user1', 'user3'],
-        participantNames: ['Ahmed Al-Rashid', 'Khalid Al-Otaibi'],
-        lastMessage: 'I\'ll check the portal and get back to you.',
-        lastMessageAt: now.subtract(const Duration(hours: 5)),
-        createdAt: now.subtract(const Duration(days: 2)),
-      ),
-    ];
-    
-    _messagesByConversation = {
-      conv1Id: [
-        ChatMessage(
-          id: _uuid.v4(),
-          conversationId: conv1Id,
-          senderId: 'user1',
-          content: 'Hey! I saw your roommate request. I think we might be a good match!',
-          sentAt: now.subtract(const Duration(hours: 4)),
-        ),
-        ChatMessage(
-          id: _uuid.v4(),
-          conversationId: conv1Id,
-          senderId: 'user2',
-          content: 'Hi Ahmed! Yes, I noticed we have similar study habits. Are you still looking?',
-          sentAt: now.subtract(const Duration(hours: 3, minutes: 30)),
-        ),
-        ChatMessage(
-          id: _uuid.v4(),
-          conversationId: conv1Id,
-          senderId: 'user1',
-          content: 'Yes, I am! I prefer a quiet environment and usually study in the evenings.',
-          sentAt: now.subtract(const Duration(hours: 3)),
-        ),
-        ChatMessage(
-          id: _uuid.v4(),
-          conversationId: conv1Id,
-          senderId: 'user2',
-          content: 'Sounds good! When can we meet to discuss?',
-          sentAt: now.subtract(const Duration(hours: 2)),
-        ),
-      ],
-      conv2Id: [
-        ChatMessage(
-          id: _uuid.v4(),
-          conversationId: conv2Id,
-          senderId: 'user3',
-          content: 'Hello! Are you interested in being roommates for next semester?',
-          sentAt: now.subtract(const Duration(hours: 8)),
-        ),
-        ChatMessage(
-          id: _uuid.v4(),
-          conversationId: conv2Id,
-          senderId: 'user1',
-          content: 'Hi Khalid! Yes, I\'m very interested. What room type are you looking at?',
-          sentAt: now.subtract(const Duration(hours: 7)),
-        ),
-        ChatMessage(
-          id: _uuid.v4(),
-          conversationId: conv2Id,
-          senderId: 'user3',
-          content: 'I was thinking a double room. Have you submitted anything on the portal yet?',
-          sentAt: now.subtract(const Duration(hours: 6)),
-        ),
-        ChatMessage(
-          id: _uuid.v4(),
-          conversationId: conv2Id,
-          senderId: 'user1',
-          content: 'I\'ll check the portal and get back to you.',
-          sentAt: now.subtract(const Duration(hours: 5)),
-        ),
-      ],
-    };
-    
-    await _saveData(prefs);
+  // Get messages for a specific chat (Real-time Stream)
+  Stream<List<ChatMessage>> getMessagesStream(String conversationId) {
+    return _db
+        .collection('conversations')
+        .doc(conversationId)
+        .collection('messages')
+        .orderBy('sentAt', descending: true)
+        .snapshots()
+        .map((snapshot) {
+          return snapshot.docs.map((doc) {
+            final data = doc.data();
+            data['id'] = doc.id;
+            return ChatMessage.fromJson(data);
+          }).toList();
+        });
   }
-
-  Future<void> _saveData(SharedPreferences prefs) async {
-    final conversationsEncoded = jsonEncode(_conversations.map((e) => e.toJson()).toList());
-    await prefs.setString(_conversationsKey, conversationsEncoded);
-    
-    final messagesEncoded = jsonEncode(_messagesByConversation.map(
-      (key, value) => MapEntry(key, value.map((e) => e.toJson()).toList())
-    ));
-    await prefs.setString(_messagesKey, messagesEncoded);
-  }
-
-  List<ChatMessage> getMessages(String conversationId) => _messagesByConversation[conversationId] ?? [];
 
   Future<ChatConversation> getOrCreateConversation(
     String currentUserId, 
@@ -155,53 +58,45 @@ class ChatService extends ChangeNotifier {
     String otherUserId, 
     String otherUserName,
   ) async {
-    final existing = _conversations.where((c) => 
-      c.participantIds.contains(currentUserId) && c.participantIds.contains(otherUserId)
-    ).toList();
+    // 1. Check if conversation already exists locally in our list
+    final existing = _conversations.firstWhere(
+      (c) => c.participantIds.contains(otherUserId),
+      orElse: () => ChatConversation(id: '', participantIds: [], participantNames: [], lastMessage: '', lastMessageAt: DateTime.now(), createdAt: DateTime.now()), // Empty placeholder
+    );
+
+    if (existing.id.isNotEmpty) return existing;
+
+    // 2. If not, create new one in Firestore
+    final docRef = _db.collection('conversations').doc();
     
-    if (existing.isNotEmpty) return existing.first;
-    
-    final prefs = await SharedPreferences.getInstance();
     final newConversation = ChatConversation(
-      id: _uuid.v4(),
+      id: docRef.id,
       participantIds: [currentUserId, otherUserId],
       participantNames: [currentUserName, otherUserName],
+      lastMessage: '',
       lastMessageAt: DateTime.now(),
       createdAt: DateTime.now(),
     );
-    
-    _conversations.insert(0, newConversation);
-    _messagesByConversation[newConversation.id] = [];
-    await _saveData(prefs);
-    notifyListeners();
-    
+
+    await docRef.set(newConversation.toJson());
     return newConversation;
   }
 
   Future<void> sendMessage(String conversationId, String senderId, String content) async {
-    final prefs = await SharedPreferences.getInstance();
-    final message = ChatMessage(
-      id: _uuid.v4(),
-      conversationId: conversationId,
-      senderId: senderId,
-      content: content,
-      sentAt: DateTime.now(),
-    );
-    
-    _messagesByConversation[conversationId] ??= [];
-    _messagesByConversation[conversationId]!.add(message);
-    
-    final convIndex = _conversations.indexWhere((c) => c.id == conversationId);
-    if (convIndex != -1) {
-      _conversations[convIndex] = _conversations[convIndex].copyWith(
-        lastMessage: content,
-        lastMessageAt: DateTime.now(),
-      );
-      final conv = _conversations.removeAt(convIndex);
-      _conversations.insert(0, conv);
-    }
-    
-    await _saveData(prefs);
-    notifyListeners();
+    final timestamp = DateTime.now();
+
+    // 1. Add message to subcollection
+    await _db.collection('conversations').doc(conversationId).collection('messages').add({
+      'conversationId': conversationId,
+      'senderId': senderId,
+      'content': content,
+      'sentAt': timestamp.toIso8601String(), // Or use FieldValue.serverTimestamp()
+    });
+
+    // 2. Update the parent conversation "lastMessage" field
+    await _db.collection('conversations').doc(conversationId).update({
+      'lastMessage': content,
+      'lastMessageAt': timestamp.toIso8601String(),
+    });
   }
 }

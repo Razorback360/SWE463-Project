@@ -54,54 +54,73 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     _scrollToBottom();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final userService = context.watch<UserService>();
-    final chatService = context.watch<ChatService>();
-    final currentUser = userService.currentUser;
-    final messages = chatService.getMessages(widget.conversation.id);
-    
-    final otherIndex = widget.conversation.participantIds.indexWhere((id) => id != currentUser?.id);
-    final otherName = otherIndex >= 0 && otherIndex < widget.conversation.participantNames.length 
+@override
+Widget build(BuildContext context) {
+  final colorScheme = Theme.of(context).colorScheme;
+  final textTheme = Theme.of(context).textTheme;
+  final userService = context.watch<UserService>();
+  final chatService = context.watch<ChatService>(); // Keep this to watch for changes
+  final currentUser = userService.currentUser;
+
+  // Calculate other user's name
+  final otherIndex = widget.conversation.participantIds.indexWhere((id) => id != currentUser?.id);
+  final otherName = otherIndex >= 0 && otherIndex < widget.conversation.participantNames.length 
       ? widget.conversation.participantNames[otherIndex] 
       : 'Unknown';
 
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back_rounded, color: colorScheme.onSurface),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Row(
-          children: [
-            CircleAvatar(
-              radius: 18,
-              backgroundColor: colorScheme.primaryContainer,
-              child: Text(otherName.isNotEmpty ? otherName[0].toUpperCase() : 'U', style: TextStyle(color: colorScheme.primary, fontWeight: FontWeight.bold, fontSize: 14)),
-            ),
-            const SizedBox(width: 12),
-            Expanded(child: Text(otherName, style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600), overflow: TextOverflow.ellipsis)),
-          ],
-        ),
-        actions: [
-          IconButton(
-            icon: Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(color: colorScheme.primaryContainer, borderRadius: BorderRadius.circular(AppRadius.md)),
-              child: Icon(Icons.open_in_new_rounded, color: colorScheme.primary, size: 18),
-            ),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PortalRedirectScreen())),
+  return Scaffold(
+    appBar: AppBar(
+      leading: IconButton(
+        icon: Icon(Icons.arrow_back_rounded, color: colorScheme.onSurface),
+        onPressed: () => Navigator.pop(context),
+      ),
+      title: Row(
+        children: [
+          CircleAvatar(
+            radius: 18,
+            backgroundColor: colorScheme.primaryContainer,
+            child: Text(otherName.isNotEmpty ? otherName[0].toUpperCase() : 'U', style: TextStyle(color: colorScheme.primary, fontWeight: FontWeight.bold, fontSize: 14)),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 12),
+          Expanded(child: Text(otherName, style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600), overflow: TextOverflow.ellipsis)),
         ],
       ),
-      body: Column(
-        children: [
-          Expanded(
-            child: messages.isEmpty
-              ? Center(
+      actions: [
+        IconButton(
+          icon: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(color: colorScheme.primaryContainer, borderRadius: BorderRadius.circular(AppRadius.md)),
+            child: Icon(Icons.open_in_new_rounded, color: colorScheme.primary, size: 18),
+          ),
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PortalRedirectScreen())),
+        ),
+        const SizedBox(width: 8),
+      ],
+    ),
+    body: Column(
+      children: [
+        Expanded(
+          // ✅ FIX: Use StreamBuilder instead of passing a List
+          child: StreamBuilder<List<ChatMessage>>(
+            stream: chatService.getMessagesStream(widget.conversation.id),
+            builder: (context, snapshot) {
+              
+              // 1. Loading State
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              }
+
+              // 2. Error State
+              if (snapshot.hasError) {
+                return Center(child: Text("Error: ${snapshot.error}"));
+              }
+
+              // 3. Get Data
+              final messages = snapshot.data ?? [];
+
+              // 4. Empty State
+              if (messages.isEmpty) {
+                return Center(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -119,33 +138,48 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                       ),
                     ],
                   ),
-                )
-              : ListView.builder(
-                  controller: _scrollController,
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                  itemCount: messages.length,
-                  itemBuilder: (context, index) {
-                    final message = messages[index];
-                    final isMe = message.senderId == currentUser?.id;
-                    final showDate = index == 0 || !_isSameDay(messages[index - 1].sentAt, message.sentAt);
-                    
-                    return Column(
-                      children: [
-                        if (showDate) _DateDivider(date: message.sentAt),
-                        _MessageBubble(message: message, isMe: isMe),
-                      ],
-                    );
-                  },
-                ),
+                );
+              }
+
+              // 5. List State (Success)
+              return ListView.builder(
+                controller: _scrollController,
+                reverse: true, // ✅ Recommended for chat apps (scrolls from bottom up)
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                itemCount: messages.length,
+                itemBuilder: (context, index) {
+                  final message = messages[index];
+                  final isMe = message.senderId == currentUser?.id;
+                  
+                  // Logic to show date dividers
+                  // Note: Since we reversed the list, index+1 is the "older" message
+                  final bool showDate;
+                  if (index == messages.length - 1) {
+                    showDate = true; 
+                  } else {
+                    final nextMessage = messages[index + 1];
+                    showDate = !_isSameDay(nextMessage.sentAt, message.sentAt);
+                  }
+
+                  return Column(
+                    children: [
+                      if (showDate) _DateDivider(date: message.sentAt),
+                      _MessageBubble(message: message, isMe: isMe),
+                    ],
+                  );
+                },
+              );
+            },
           ),
-          _MessageInput(
-            controller: _messageController,
-            onSend: _sendMessage,
-          ),
-        ],
-      ),
-    );
-  }
+        ),
+        _MessageInput(
+          controller: _messageController,
+          onSend: _sendMessage,
+        ),
+      ],
+    ),
+  );
+}
 
   bool _isSameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
 }
