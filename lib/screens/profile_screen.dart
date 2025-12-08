@@ -301,10 +301,13 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
     if (mounted) Navigator.pop(context);
   }
 
+ // inside _EditProfileSheetState
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    
     return Container(
       constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.85),
       decoration: BoxDecoration(color: colorScheme.surface, borderRadius: const BorderRadius.vertical(top: Radius.circular(24))),
@@ -318,19 +321,36 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
             const SizedBox(height: 20),
             Text('Edit Profile', style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
             const SizedBox(height: 20),
+            
             TextField(controller: _nameController, decoration: const InputDecoration(labelText: 'Name')),
             const SizedBox(height: 12),
             TextField(controller: _bioController, decoration: const InputDecoration(labelText: 'Bio'), maxLines: 3),
             const SizedBox(height: 12),
-            _buildDropdown('City', _selectedCity, RoomService.getCities().where((c) => c != 'Any').toList(), (v) => setState(() => _selectedCity = v!)),
+            
+            // ✅ FIX 1: Removed .where(...) so "Any" is included
+            _buildDropdown(
+              'City', 
+              _selectedCity, 
+              RoomService.getCities(), // <--- Just pass the full list
+              (v) => setState(() => _selectedCity = v!)
+            ),
             const SizedBox(height: 12),
-            _buildDropdown('Major', _selectedMajor, RoomService.getMajors().where((m) => m != 'Any').toList(), (v) => setState(() => _selectedMajor = v!)),
+            
+            // ✅ FIX 2: Removed .where(...) here too
+            _buildDropdown(
+              'Major', 
+              _selectedMajor, 
+              RoomService.getMajors(), // <--- Just pass the full list
+              (v) => setState(() => _selectedMajor = v!)
+            ),
+            
             const SizedBox(height: 12),
             _buildDropdown('Smoking Preference', _selectedSmoking, RoomService.getSmokingPreferences(), (v) => setState(() => _selectedSmoking = v!)),
             const SizedBox(height: 12),
             _buildDropdown('Sleep Schedule', _selectedSleep, RoomService.getSleepSchedules(), (v) => setState(() => _selectedSleep = v!)),
             const SizedBox(height: 12),
             _buildDropdown('Study Habits', _selectedStudy, RoomService.getStudyHabits(), (v) => setState(() => _selectedStudy = v!)),
+            
             const SizedBox(height: 24),
             SizedBox(width: double.infinity, child: ElevatedButton(onPressed: _saveProfile, child: const Text('Save Changes', style: TextStyle(color: Colors.white)))),
             const SizedBox(height: 16),

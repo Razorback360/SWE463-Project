@@ -48,6 +48,7 @@ class RoomService {
 
   static List<String> getMajors() => [
     'Any',
+    'Undeclared',
     'Computer Science',
     'Computer Engineering',
     'Software Engineering',
