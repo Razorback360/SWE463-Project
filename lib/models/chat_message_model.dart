@@ -1,54 +1,4 @@
-class ChatMessage {
-  final String id;
-  final String conversationId;
-  final String senderId;
-  final String content;
-  final DateTime sentAt;
-  final bool isRead;
-
-  ChatMessage({
-    required this.id,
-    required this.conversationId,
-    required this.senderId,
-    required this.content,
-    required this.sentAt,
-    this.isRead = false,
-  });
-
-  Map<String, dynamic> toJson() => {
-    'id': id,
-    'conversationId': conversationId,
-    'senderId': senderId,
-    'content': content,
-    'sentAt': sentAt.toIso8601String(),
-    'isRead': isRead,
-  };
-
-  factory ChatMessage.fromJson(Map<String, dynamic> json) => ChatMessage(
-    id: json['id'] ?? '',
-    conversationId: json['conversationId'] ?? '',
-    senderId: json['senderId'] ?? '',
-    content: json['content'] ?? '',
-    sentAt: DateTime.tryParse(json['sentAt'] ?? '') ?? DateTime.now(),
-    isRead: json['isRead'] ?? false,
-  );
-
-  ChatMessage copyWith({
-    String? id,
-    String? conversationId,
-    String? senderId,
-    String? content,
-    DateTime? sentAt,
-    bool? isRead,
-  }) => ChatMessage(
-    id: id ?? this.id,
-    conversationId: conversationId ?? this.conversationId,
-    senderId: senderId ?? this.senderId,
-    content: content ?? this.content,
-    sentAt: sentAt ?? this.sentAt,
-    isRead: isRead ?? this.isRead,
-  );
-}
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 class ChatConversation {
   final String id;
@@ -69,41 +19,78 @@ class ChatConversation {
     required this.createdAt,
   });
 
-  Map<String, dynamic> toJson() => {
-    'id': id,
-    'participantIds': participantIds,
-    'participantNames': participantNames,
-    'participantAvatars': participantAvatars,
-    'lastMessage': lastMessage,
-    'lastMessageAt': lastMessageAt.toIso8601String(),
-    'createdAt': createdAt.toIso8601String(),
-  };
+  factory ChatConversation.fromJson(Map<String, dynamic> json) {
+    return ChatConversation(
+      id: json['id'] ?? '',
+      participantIds: List<String>.from(json['participantIds'] ?? []),
+      participantNames: List<String>.from(json['participantNames'] ?? []),
+      participantAvatars: List<String>.from(json['participantAvatars'] ?? []),
+      lastMessage: json['lastMessage'] ?? '',
+      // ✅ VITAL FIX: Use _parseDate to handle both String and Timestamp
+      lastMessageAt: _parseDate(json['lastMessageAt']),
+      createdAt: _parseDate(json['createdAt']),
+    );
+  }
 
-  factory ChatConversation.fromJson(Map<String, dynamic> json) => ChatConversation(
-    id: json['id'] ?? '',
-    participantIds: List<String>.from(json['participantIds'] ?? []),
-    participantNames: List<String>.from(json['participantNames'] ?? []),
-    participantAvatars: List<String>.from(json['participantAvatars'] ?? []),
-    lastMessage: json['lastMessage'] ?? '',
-    lastMessageAt: DateTime.tryParse(json['lastMessageAt'] ?? '') ?? DateTime.now(),
-    createdAt: DateTime.tryParse(json['createdAt'] ?? '') ?? DateTime.now(),
-  );
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'participantIds': participantIds,
+      'participantNames': participantNames,
+      'participantAvatars': participantAvatars,
+      'lastMessage': lastMessage,
+      // ✅ Save as Timestamp for Firebase consistency
+      'lastMessageAt': Timestamp.fromDate(lastMessageAt),
+      'createdAt': Timestamp.fromDate(createdAt),
+    };
+  }
 
-  ChatConversation copyWith({
-    String? id,
-    List<String>? participantIds,
-    List<String>? participantNames,
-    List<String>? participantAvatars,
-    String? lastMessage,
-    DateTime? lastMessageAt,
-    DateTime? createdAt,
-  }) => ChatConversation(
-    id: id ?? this.id,
-    participantIds: participantIds ?? this.participantIds,
-    participantNames: participantNames ?? this.participantNames,
-    participantAvatars: participantAvatars ?? this.participantAvatars,
-    lastMessage: lastMessage ?? this.lastMessage,
-    lastMessageAt: lastMessageAt ?? this.lastMessageAt,
-    createdAt: createdAt ?? this.createdAt,
-  );
+  // ✅ Helper to prevent crashes
+  static DateTime _parseDate(dynamic value) {
+    if (value == null) return DateTime.now();
+    if (value is Timestamp) return value.toDate();
+    if (value is String) return DateTime.tryParse(value) ?? DateTime.now();
+    return DateTime.now();
+  }
+}
+
+class ChatMessage {
+  final String id;
+  final String conversationId;
+  final String senderId;
+  final String content;
+  final DateTime sentAt;
+  final bool isRead;
+
+  ChatMessage({
+    required this.id,
+    required this.conversationId,
+    required this.senderId,
+    required this.content,
+    required this.sentAt,
+    this.isRead = false,
+  });
+
+  factory ChatMessage.fromJson(Map<String, dynamic> json) {
+    return ChatMessage(
+      id: json['id'] ?? '',
+      conversationId: json['conversationId'] ?? '',
+      senderId: json['senderId'] ?? '',
+      content: json['content'] ?? '',
+      // ✅ VITAL FIX: Use _parseDate here too
+      sentAt: ChatConversation._parseDate(json['sentAt']),
+      isRead: json['isRead'] ?? false,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'conversationId': conversationId,
+      'senderId': senderId,
+      'content': content,
+      'sentAt': Timestamp.fromDate(sentAt),
+      'isRead': isRead,
+    };
+  }
 }
