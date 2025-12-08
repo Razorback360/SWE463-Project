@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:dormlink/theme.dart';
 import 'package:dormlink/screens/main_screen.dart';
+import 'package:dormlink/screens/signup_screen.dart'; // Import this
+import 'package:dormlink/services/auth_service.dart'; // Import this
+import 'package:dormlink/utils/database_seeder.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -11,8 +14,11 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStateMixin {
   final _formKey = GlobalKey<FormState>();
-  final _usernameController = TextEditingController();
+  // CHANGED: Username -> Email for Firebase
+  final _emailController = TextEditingController(); 
   final _passwordController = TextEditingController();
+  final AuthService _authService = AuthService(); // Add Service
+
   bool _obscurePassword = true;
   bool _isLoading = false;
   late AnimationController _animController;
@@ -34,33 +40,52 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
 
   @override
   void dispose() {
-    _usernameController.dispose();
+    _emailController.dispose();
     _passwordController.dispose();
     _animController.dispose();
     super.dispose();
   }
 
+  // ✅ UPDATED: Real Login Logic
   Future<void> _handleLogin() async {
     if (!_formKey.currentState!.validate()) return;
     
     setState(() => _isLoading = true);
     
-    await Future.delayed(const Duration(milliseconds: 800));
-    
-    if (mounted) {
-      Navigator.pushReplacement(
-        context,
-        PageRouteBuilder(
-          pageBuilder: (_, __, ___) => const MainScreen(),
-          transitionsBuilder: (_, animation, __, child) => FadeTransition(opacity: animation, child: child),
-          transitionDuration: const Duration(milliseconds: 400),
-        ),
+    try {
+      // Call Firebase Auth
+      await _authService.login(
+        _emailController.text.trim(), 
+        _passwordController.text.trim()
       );
+      
+      if (mounted) {
+        Navigator.pushReplacement(
+          context,
+          PageRouteBuilder(
+            pageBuilder: (_, __, ___) => const MainScreen(),
+            transitionsBuilder: (_, animation, __, child) => FadeTransition(opacity: animation, child: child),
+            transitionDuration: const Duration(milliseconds: 400),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString()), 
+            backgroundColor: Colors.red
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    // ... (Keep your existing Scaffold/Gradient code same as before) ...
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     
@@ -144,17 +169,23 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 28),
+          
+          // ✅ UPDATED: Email Field
           TextFormField(
-            controller: _usernameController,
+            controller: _emailController, // Changed from username
+            keyboardType: TextInputType.emailAddress,
             decoration: InputDecoration(
-              labelText: 'Username',
-              hintText: 'Enter your KFUPM ID',
-              prefixIcon: Icon(Icons.person_outline_rounded, color: colorScheme.primary),
+              labelText: 'Email', // Changed label
+              hintText: 'Enter your email',
+              prefixIcon: Icon(Icons.email_outlined, color: colorScheme.primary),
             ),
-            validator: (value) => value == null || value.isEmpty ? 'Please enter your username' : null,
+            validator: (value) => value == null || !value.contains('@') ? 'Please enter a valid email' : null,
             textInputAction: TextInputAction.next,
           ),
+          
           const SizedBox(height: 16),
+          
+          // Password Field (Same as before)
           TextFormField(
             controller: _passwordController,
             obscureText: _obscurePassword,
@@ -174,48 +205,79 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
             textInputAction: TextInputAction.done,
             onFieldSubmitted: (_) => _handleLogin(),
           ),
+          
           const SizedBox(height: 12),
           Align(
             alignment: Alignment.centerRight,
             child: TextButton(
-              onPressed: () {},
+              onPressed: () {
+                // Optional: Add forgot password logic here using _authService.resetPassword
+              },
               child: const Text('Forgot Password?'),
             ),
           ),
           const SizedBox(height: 20),
+          
+          // Login Button
           SizedBox(
             height: 52,
             child: ElevatedButton(
               onPressed: _isLoading ? null : _handleLogin,
               child: _isLoading
-                  ? SizedBox(
+                  ? const SizedBox(
                       height: 24,
                       width: 24,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        color: Colors.white,
-                      ),
+                      child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
                     )
                   : Row(
                       mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.login_rounded, color: Colors.white),
-                        const SizedBox(width: 8),
-                        const Text('Login', style: TextStyle(color: Colors.white)),
+                      children: const [
+                        Icon(Icons.login_rounded, color: Colors.white),
+                        SizedBox(width: 8),
+                        Text('Login', style: TextStyle(color: Colors.white)),
                       ],
                     ),
             ),
           ),
           const SizedBox(height: 20),
+          
+          // ✅ UPDATED: Sign Up Link
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text("Don't have an account?", style: textTheme.bodyMedium),
               TextButton(
-                onPressed: () {},
+                onPressed: () {
+                  // Navigate to Sign Up Screen
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => const SignUpScreen()),
+                  );
+                },
                 child: const Text('Sign Up'),
               ),
             ],
+          ),
+          
+          // KEEPING THE MOCK DATA BUTTON (Development Only)
+          const SizedBox(height: 20),
+          const Divider(),
+          const SizedBox(height: 10),
+          ElevatedButton.icon(
+            onPressed: () async {
+              await DatabaseSeeder().seedData();
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('✅ Mock Data Added to Firebase!'),
+                    backgroundColor: Colors.green,
+                  ),
+                );
+              }
+            },
+            icon: const Icon(Icons.cloud_upload, color: Colors.white),
+            label: const Text("Generate Mock Data", style: TextStyle(color: Colors.white)),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
           ),
         ],
       ),
