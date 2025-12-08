@@ -10,7 +10,9 @@ import 'package:dormlink/screens/portal_redirect_screen.dart';
 import 'package:dormlink/widgets/request_card.dart';
 
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key});
+  final VoidCallback? onViewAllRequests;
+
+  const HomeScreen({super.key, this.onViewAllRequests});
 
   @override
   Widget build(BuildContext context) {
@@ -30,25 +32,18 @@ class HomeScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: 8),
-              Row(
+              
+              // ✅ UPDATED: Notification Button Removed
+              // I removed the Row and the Container, leaving just the text column
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Welcome back,', style: textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant)),
-                        const SizedBox(height: 4),
-                        Text(currentUser?.name.split(' ').first ?? 'Student', style: textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(color: colorScheme.primaryContainer, borderRadius: BorderRadius.circular(AppRadius.lg)),
-                    child: Icon(Icons.notifications_rounded, color: colorScheme.onPrimaryContainer),
-                  ),
+                  Text('Welcome back,', style: textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant)),
+                  const SizedBox(height: 4),
+                  Text(currentUser?.name.split(' ').first ?? 'Student', style: textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
                 ],
               ),
+              
               const SizedBox(height: 24),
               
               // Quick Actions
@@ -145,7 +140,7 @@ class HomeScreen extends StatelessWidget {
                 children: [
                   Text('Recent Requests', style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
                   TextButton(
-                    onPressed: () {},
+                    onPressed: onViewAllRequests, 
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [

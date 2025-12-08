@@ -15,9 +15,15 @@ class MainScreen extends StatefulWidget {
 
 class _MainScreenState extends State<MainScreen> {
   int _currentIndex = 0;
-
-  final List<Widget> _screens = [
-    const HomeScreen(),
+List<Widget> get _screens => [
+    HomeScreen(
+      // ✅ CONNECT THE BUTTON: When clicked, switch to Tab 1 (Requests)
+      onViewAllRequests: () {
+        setState(() {
+          _currentIndex = 1; 
+        });
+      },
+    ),
     const RequestsScreen(),
     const CreateRequestScreen(),
     const ChatListScreen(),
