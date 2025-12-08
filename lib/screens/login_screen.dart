@@ -206,16 +206,16 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
             onFieldSubmitted: (_) => _handleLogin(),
           ),
           
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: () {
-                // Optional: Add forgot password logic here using _authService.resetPassword
-              },
-              child: const Text('Forgot Password?'),
-            ),
-          ),
+          // const SizedBox(height: 12),
+          // Align(
+          //   alignment: Alignment.centerRight,
+          //   child: TextButton(
+          //     onPressed: () {
+          //       // Optional: Add forgot password logic here using _authService.resetPassword
+          //     },
+          //     child: const Text('Forgot Password?'),
+          //   ),
+          // ),
           const SizedBox(height: 20),
           
           // Login Button
@@ -257,27 +257,6 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                 child: const Text('Sign Up'),
               ),
             ],
-          ),
-          
-          // KEEPING THE MOCK DATA BUTTON (Development Only)
-          const SizedBox(height: 20),
-          const Divider(),
-          const SizedBox(height: 10),
-          ElevatedButton.icon(
-            onPressed: () async {
-              await DatabaseSeeder().seedData();
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('✅ Mock Data Added to Firebase!'),
-                    backgroundColor: Colors.green,
-                  ),
-                );
-              }
-            },
-            icon: const Icon(Icons.cloud_upload, color: Colors.white),
-            label: const Text("Generate Mock Data", style: TextStyle(color: Colors.white)),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
           ),
         ],
       ),

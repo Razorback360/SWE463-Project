@@ -125,7 +125,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
                           ? const CircularProgressIndicator(color: Colors.white) 
                           : const Text('Sign Up', style: TextStyle(color: Colors.white)),
                       ),
-                      
+                      const SizedBox(height: 20),
+
                       // Back to Login
                       TextButton(
                         onPressed: () => Navigator.pop(context),
